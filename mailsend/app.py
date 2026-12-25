@@ -26,10 +26,11 @@ from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel, ConfigDict
 
-from . import rules, send as sending, store
+from . import rules, send as sending, store, trace
 
 app = FastAPI(title='mail-send', version='1',
               description='A mail service: one door every application sends through.')
+trace.install(app)      # one ID per request, in X-Request-ID and on every log line
 
 
 class Closed(BaseModel):

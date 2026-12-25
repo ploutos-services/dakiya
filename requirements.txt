@@ -3,3 +3,4 @@ uvicorn
 psycopg2-binary
 cryptography
 pydantic>=2
+opentelemetry-sdk==1.46.2
