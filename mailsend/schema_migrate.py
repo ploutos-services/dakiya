@@ -19,7 +19,9 @@ import os
 import sys
 from datetime import datetime, timezone
 
-DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'migrations')
+# The package's own migrations, or a deployment's: one that adds rows or grants of its own keeps the whole set in a
+# folder of its own and names it in MAIL_SEND_MIGRATIONS.
+DIR = os.environ.get('MAIL_SEND_MIGRATIONS') or os.path.join(os.path.dirname(os.path.abspath(__file__)), 'migrations')
 
 # Any 64-bit constant, the same in every process that migrates this store ('mail' in ASCII).
 LOCK = 0x6D61696C
@@ -50,6 +52,9 @@ def state(conn):
         cur.execute('SELECT version, sha256 FROM schema_migration')
         have = {r['version']: r['sha256'] for r in cur.fetchall()}
     disk = on_disk()
+    if not disk or have and not have.keys() & {v for v, _, _ in disk}:
+        raise SystemExit(f'REFUSED: {DIR} holds ' + ('none of the migrations this store records, so it is another '
+                         "store's" if disk else 'no migration') + '; is MAIL_SEND_MIGRATIONS right? Nothing was applied')
     return ([(v, s, q) for v, s, q in disk if v not in have],
             [(v, have[v], s) for v, s, _ in disk if v in have and have[v] != s])
 

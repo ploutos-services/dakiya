@@ -133,6 +133,11 @@ Apply `mailsend/migrations` at deploy time, once, by one process:
 
 An applied migration is recorded with its checksum and an edited one is refused by name.
 
+A deployment that adds rows or grants of its own by migration keeps the whole set in a folder of its own, outside this
+tree, and names it in `MAIL_SEND_MIGRATIONS`. A folder that holds none of the migrations the store records is refused.
+
+`GET /v1/health` answers `commit`: the text of a file `COMMIT` beside `run.sh`, where whoever installed it wrote one, else null.
+
 The tenant, inbox and grant rows are written by the operator straight into the store, never through
 the API. `demo/seed.py` writes the demo's three; by hand:
 

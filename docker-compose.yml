@@ -75,7 +75,7 @@ services:
 
   tests:
     build: .
-    entrypoint: ["sh", "-c", "venv/bin/python tests/conformance.py && venv/bin/python tests/smtp-drill.py && venv/bin/python tests/e2e.py"]
+    entrypoint: ["sh", "-c", "venv/bin/python tests/conformance.py && venv/bin/python tests/migrations.py && venv/bin/python tests/smtp-drill.py && venv/bin/python tests/e2e.py"]
     environment:
       E2E_URL: https://nginx:8443
       E2E_CERTS: /certs

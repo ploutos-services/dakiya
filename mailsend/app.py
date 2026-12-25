@@ -33,6 +33,18 @@ app = FastAPI(title='mail-send', version='1',
 trace.install(app)      # one ID per request, in X-Request-ID and on every log line
 
 
+def _commit() -> Optional[str]:
+    """The public commit this copy was installed from, where whoever installed it wrote it down."""
+    try:
+        with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'COMMIT'), encoding='ascii') as f:
+            return f.read().strip() or None
+    except FileNotFoundError:
+        return None
+
+
+COMMIT = _commit()
+
+
 class Closed(BaseModel):
     model_config = ConfigDict(extra='forbid')
 
@@ -55,6 +67,7 @@ class Health(Closed):
     environment: Optional[str]
     store: str
     keys: dict[str, bool]
+    commit: Optional[str]
 
 
 def _refused(status: int, detail: str) -> JSONResponse:
@@ -120,5 +133,5 @@ def health() -> JSONResponse:
     except Exception as x:   # the store's own words, which name no secret
         state = f'unreachable: {type(x).__name__}'
     ok = state == 'ok' and env is not None
-    return JSONResponse({'status': 'ok' if ok else 'degraded', 'environment': env, 'store': state, 'keys': keys},
+    return JSONResponse({'status': 'ok' if ok else 'degraded', 'environment': env, 'store': state, 'keys': keys, 'commit': COMMIT},
                         status_code=200 if ok else 503)
