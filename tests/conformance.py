@@ -152,6 +152,10 @@ for h in ({'Subject': 'x'}, {'Content-Type': 'x'}, {'Return-Path': 'x'}):
     refused('31e', f'{h} in headers', lambda h=h: run('dev', headers=h), 422, list(h)[0])
 for h in ({'X-A': 'a\r\nb'}, {'Bad Name': 'a'}, {'X-A': 'café'}, {'X-A': 'x' * 1000}):
     refused('31f', f'{str(h)[:40]} in headers', lambda h=h: run('dev', headers=h), 422, 'headers')
+for h in ({'Bcc\n': B}, {'X-A\n': 'x'}):       # `$` in a pattern also matches before a last line break
+    refused('31g', f'{h} in headers', lambda h=h: run('dev', headers=h), 422, 'headers')
+refused('31g', 'a purpose ending in a line break', lambda: run('dev', purpose='p\n'), 422, 'purpose')
+refused('31g', 'a tenant ending in a line break', lambda: run('dev', tenant='acme\n'), 422, 'tenant')
 refused('6c', 'a non-ASCII Message-ID', lambda: run('dev', message_id='<é@x>'), 422, 'message_id')
 refused('6c', 'cc not a list', lambda: run('dev', cc=B), 422, 'cc')
 

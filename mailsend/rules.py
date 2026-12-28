@@ -388,7 +388,7 @@ def _one_line(s: str) -> bool:
 
 
 def _address(name: str, a) -> str:
-    if not isinstance(a, str) or not _one_line(a) or not _ADDRESS.match(a.strip()):
+    if not isinstance(a, str) or not _one_line(a) or not _ADDRESS.fullmatch(a.strip()):
         raise Refused(422, f'{name}: not an address')
     return a.strip()
 
@@ -408,7 +408,7 @@ def _header_value(name: str, wire: str, v) -> str:
         raise Refused(422, f'{name}: a string')
     if not _one_line(v):
         raise Refused(422, f'{name}: on one line')
-    if not _PRINTABLE.match(v):
+    if not _PRINTABLE.fullmatch(v):
         raise Refused(422, f'{name}: printable ASCII only (the door writes it as given and does not encode it)')
     if len(wire) + 2 + len(v) > MAX_LINE:
         raise Refused(422, f'{name}: the header line is over {MAX_LINE} octets')
@@ -440,7 +440,7 @@ def ask_from(body) -> Ask:
         raise Refused(422, f'{", ".join(unknown)}: not a field of this door (it takes {", ".join(FIELDS)})')
 
     tenant = body.get('tenant')
-    if not isinstance(tenant, str) or not _TENANT.match(tenant):
+    if not isinstance(tenant, str) or not _TENANT.fullmatch(tenant):
         raise Refused(422, 'tenant: a tenant key (lower-case letters, digits and -), e.g. acme')
     if body.get('from') is None:
         raise Refused(422, 'from: required — one of the tenant\'s inboxes')
@@ -454,7 +454,7 @@ def ask_from(body) -> Ask:
     if acting is not None:
         acting = _address('acting_user', acting)
     purpose = body.get('purpose')
-    if not isinstance(purpose, str) or not _PURPOSE.match(purpose):
+    if not isinstance(purpose, str) or not _PURPOSE.fullmatch(purpose):
         raise Refused(422, 'purpose: a short name for the record (letters, digits, . _ -)')
 
     to = _addresses('to', body.get('to'), required=True)
@@ -492,7 +492,7 @@ def ask_from(body) -> Ask:
         raise Refused(422, 'headers: an object of header name to string')
     pairs = []
     for n, v in headers.items():
-        if not _HEADER_NAME.match(n):
+        if not _HEADER_NAME.fullmatch(n):
             raise Refused(422, f'headers: {n[:60]!r} is not a header name (letters, digits and -)')
         if n.lower() in OWN_HEADERS:
             raise Refused(422, f'headers: {n} has its own field or is the door\'s to write')
