@@ -141,9 +141,10 @@ def install(app: Any) -> None:
         for handler in logging.getLogger(name).handlers:
             if not isinstance(handler.formatter, _Prefixed):
                 handler.setFormatter(_Prefixed(handler.formatter or logging.Formatter()))
-    build = app.build_middleware_stack
-    if not getattr(build, 'traced', False):
+    if not getattr(app.state, 'traced', False):
+        build = app.build_middleware_stack
+
         def traced() -> _Traced:
             return _Traced(build())
-        traced.traced = True  # type: ignore[attr-defined]
+        app.state.traced = True
         app.build_middleware_stack = traced
