@@ -29,8 +29,8 @@ import json
 import re
 import time
 import uuid
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Iterable, Mapping, Optional, Sequence
 
 # Only sending is asked of Google. The service account's grant is wider; what is ASKED is this and only this.
 SCOPES = ['https://www.googleapis.com/auth/gmail.send']
@@ -132,14 +132,14 @@ class Message:
     subject: str
     html: str
     purpose: str
-    from_name: Optional[str] = None
+    from_name: str | None = None
     cc: Sequence[str] = ()
     bcc: Sequence[str] = ()
-    reply_to: Optional[str] = None
-    date: Optional[str] = None
-    message_id: Optional[str] = None
-    in_reply_to: Optional[str] = None
-    references: Optional[str] = None
+    reply_to: str | None = None
+    date: str | None = None
+    message_id: str | None = None
+    in_reply_to: str | None = None
+    references: str | None = None
     headers: Sequence[tuple] = ()
     attachments: Sequence[Part] = ()
     inline: Sequence[Part] = ()
@@ -149,7 +149,7 @@ class Message:
 class Ask:
     """A posted send: the tenant it is for, the person the caller says it is for, the message."""
     tenant: str
-    acting_user: Optional[str]
+    acting_user: str | None
     message: Message
 
 
@@ -203,7 +203,7 @@ def identity_header(environ: Mapping[str, str]) -> str:
     return (environ.get('MAIL_SEND_IDENTITY_HEADER') or '').strip() or IDENTITY_HEADER
 
 
-def caller(header: Optional[str], own_environment: Optional[str], name: str = IDENTITY_HEADER) -> str:
+def caller(header: str | None, own_environment: str | None, name: str = IDENTITY_HEADER) -> str:
     """The application named by the certificate the proxy verified, read from the header
     `name`. No header, or one that names no `CN=<application>@<environment>`: 403. A deployment
     with no MAIL_SEND_ENV: 503. The CN's environment is not this deployment's: 403 by name (the
@@ -262,7 +262,7 @@ def inbox_for(rows: Sequence[Mapping], tenant: str, asked: str) -> Inbox:
     raise Refused(422, f'from: {asked.strip()} is not an inbox of the tenant {tenant}')
 
 
-def receives_at(env: str, tenant: str, address: Optional[str]) -> Optional[str]:
+def receives_at(env: str, tenant: str, address: str | None) -> str | None:
     """Off production, the tenant's ONE address its mail goes to (its `tenant` row).
     None placed: refused 503, naming the tenant. In production it is not asked."""
     if is_production(env):
@@ -280,7 +280,7 @@ OPENING_STYLE = ('background:#fef3c7;border:1px solid #f59e0b;border-radius:4px;
 
 
 def opening(to: Sequence[str], cc: Sequence[str] = (), bcc: Sequence[str] = (),
-            reply_to: Optional[str] = None, removed: Sequence[tuple] = ()) -> str:
+            reply_to: str | None = None, removed: Sequence[tuple] = ()) -> str:
     """The off-production paragraph: everyone production would have sent it to, escaped — the To list,
     then each Cc, Bcc, asked Reply-To and recipient-naming header that was removed."""
     said = [f'In production, this email will be sent to {", ".join(to)}.']
@@ -294,8 +294,8 @@ def opening(to: Sequence[str], cc: Sequence[str] = (), bcc: Sequence[str] = (),
     return f'<p style="{OPENING_STYLE}">{_escape(" ".join(said))}</p>'
 
 
-def effective(env: str, inbox: Inbox, msg: Message, receives: Optional[str] = None,
-              now: Optional[float] = None, mint: Optional[str] = None) -> Effective:
+def effective(env: str, inbox: Inbox, msg: Message, receives: str | None = None,
+              now: float | None = None, mint: str | None = None) -> Effective:
     """THE ONE FUNCTION every send passes. What the caller left out of the header fields above
     is filled: Reply-To the From inbox, Date the clock (`now`), Message-ID minted (`mint`, a
     test's). In production nothing else is touched. Anywhere else To
@@ -316,7 +316,7 @@ def effective(env: str, inbox: Inbox, msg: Message, receives: Optional[str] = No
     kept = [(n, v) for n, v in msg.headers if n.lower() not in NAMES_A_RECIPIENT]
     removed = [(n, v) for n, v in msg.headers if n.lower() in NAMES_A_RECIPIENT]
     para = opening(to, cc, bcc, msg.reply_to, removed)
-    html, n = re.subn(r'(<body[^>]*>)', lambda m: m.group(1) + para, msg.html, count=1, flags=re.I)
+    html, n = re.subn(r'(<body[^>]*>)', lambda m: m.group(1) + para, msg.html, count=1, flags=re.IGNORECASE)
     if not n:
         html = para + msg.html
     return Effective([receives], [], [], receives, f'[{env}]: {msg.subject}', html, date, message_id,
@@ -557,7 +557,7 @@ def encode_subject(subject: str) -> str:
     return encode_words(subject) if subject else ''
 
 
-def format_from(address: str, name: Optional[str]) -> str:
+def format_from(address: str, name: str | None) -> str:
     """An address header: `Name <address>` with a display name, the bare address with none. A name that
     is not plain ASCII is encoded words; one holding an RFC 5322 special is quoted."""
     if not name:
@@ -576,7 +576,7 @@ def _b64_lines(data: bytes) -> list:
     return [b[i:i + 76] for i in range(0, len(b), 76)] or ['']
 
 
-def build_raw(inbox: Inbox, eff: Effective, msg: Message, stamp: Optional[str] = None) -> bytes:
+def build_raw(inbox: Inbox, eff: Effective, msg: Message, stamp: str | None = None) -> bytes:
     """The whole message, as bytes. The door's own headers first, then the caller's `headers`
     as given. The HTML is one text/html part; with inline parts,
     multipart/related round it, each part base64 with its Content-ID; with
@@ -639,7 +639,7 @@ def _b64url(data: bytes) -> str:
     return base64.urlsafe_b64encode(data).decode().rstrip('=')
 
 
-def assertion(client_email: str, private_key_pem: str, send_as: str, now: Optional[int] = None) -> str:
+def assertion(client_email: str, private_key_pem: str, send_as: str, now: int | None = None) -> str:
     """A Workspace inbox's signed request for a token: this service account, acting as the
     inbox, asking for SCOPES and nothing else."""
     from cryptography.hazmat.primitives import hashes, serialization

@@ -27,7 +27,7 @@ if os.path.exists(os.path.join(out, "ca.pem")):
     print(f"certificates already in {out}; kept (docker compose down -v makes new ones)")
     sys.exit(0)
 
-now = datetime.datetime.now(datetime.timezone.utc)
+now = datetime.datetime.now(datetime.UTC)
 
 
 def key():

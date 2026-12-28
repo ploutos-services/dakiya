@@ -20,13 +20,13 @@ import threading
 from contextlib import contextmanager
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
-from mailsend import rules, send, store                                  # noqa: E402
+import ipaddress
 
-from cryptography import x509                                            # noqa: E402
-from cryptography.hazmat.primitives import hashes, serialization         # noqa: E402
-from cryptography.hazmat.primitives.asymmetric import rsa                # noqa: E402
-from cryptography.x509.oid import NameOID                                # noqa: E402
-import ipaddress                                                         # noqa: E402
+from cryptography import x509
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import rsa
+from cryptography.x509.oid import NameOID
+from mailsend import rules, send, store
 
 fail = 0
 
@@ -40,7 +40,7 @@ def check(case, what, got, want):
 
 # ── certificates for the run ──────────────────────────────────────────────────────────────────
 DIR = tempfile.mkdtemp(prefix='smtp-drill-')
-NOW = datetime.datetime.now(datetime.timezone.utc)
+NOW = datetime.datetime.now(datetime.UTC)
 
 
 def _key():

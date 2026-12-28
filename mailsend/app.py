@@ -18,22 +18,25 @@ socket in a directory only the proxy's user may enter; on a developer's box, on 
 from __future__ import annotations
 
 import json
+import logging
 import os
-from typing import Optional
 
+import psycopg2
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
-from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel, ConfigDict
+from starlette.concurrency import run_in_threadpool
 
-from . import rules, send as sending, store, trace
+from . import rules, store, trace
+from . import send as sending
 
+log = logging.getLogger('mailsend')
 app = FastAPI(title='mail-send', version='1',
               description='A mail service: one door every application sends through.')
 trace.install(app)      # one ID per request, in X-Request-ID and on every log line
 
 
-def _commit() -> Optional[str]:
+def _commit() -> str | None:
     """The public commit this copy was installed from, where whoever installed it wrote it down."""
     try:
         with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'COMMIT'), encoding='ascii') as f:
@@ -51,7 +54,7 @@ class Closed(BaseModel):
 
 class Sent(Closed):
     id: int
-    gmail_id: Optional[str]
+    gmail_id: str | None
     message_id: str
     sent_to: list[str]
     environment: str
@@ -64,10 +67,10 @@ class NotSent(Closed):
 
 class Health(Closed):
     status: str
-    environment: Optional[str]
+    environment: str | None
     store: str
     keys: dict[str, bool]
-    commit: Optional[str]
+    commit: str | None
 
 
 def _refused(status: int, detail: str) -> JSONResponse:
@@ -130,7 +133,8 @@ def health() -> JSONResponse:
             for r in cur.fetchall():
                 keys[r['key_env']] = rules.placed(r['account_kind'], r['key_env'], os.environ)
         state = 'ok'
-    except Exception as x:   # the store's own words, which name no secret
+    except (psycopg2.Error, rules.Refused) as x:        # the store's kind of failure; its words stay in the log
+        log.warning('health: the store does not answer: %s', x)
         state = f'unreachable: {type(x).__name__}'
     ok = state == 'ok' and env is not None
     return JSONResponse({'status': 'ok' if ok else 'degraded', 'environment': env, 'store': state, 'keys': keys, 'commit': COMMIT},

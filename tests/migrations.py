@@ -28,7 +28,7 @@ bad = 0
 def check(what, want, folder, *record):
     global bad
     env = {**os.environ, 'MAIL_SEND_MIGRATIONS': folder}
-    r = subprocess.run([sys.executable, '-c', SAY, ROOT, *record], capture_output=True, text=True, env=env)
+    r = subprocess.run([sys.executable, '-c', SAY, ROOT, *record], capture_output=True, text=True, env=env, check=False)
     said = (r.stdout + r.stderr).strip()
     ok = want in said and (r.returncode != 0) == want.startswith('REFUSED')
     bad += not ok

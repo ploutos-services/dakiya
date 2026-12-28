@@ -17,7 +17,7 @@ from __future__ import annotations
 import hashlib
 import os
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 # The package's own migrations, or a deployment's: one that adds rows or grants of its own keeps the whole set in a
 # folder of its own and names it in MAIL_SEND_MIGRATIONS.
@@ -40,7 +40,8 @@ def on_disk() -> list[tuple[str, str, str]]:
     out = []
     for fn in sorted(os.listdir(DIR)):
         if fn.endswith('.sql'):
-            sql = open(os.path.join(DIR, fn), encoding='utf-8').read()
+            with open(os.path.join(DIR, fn), encoding='utf-8') as f:
+                sql = f.read()
             out.append((fn[:-4], hashlib.sha256(sql.encode()).hexdigest(), sql))
     return out
 
@@ -86,7 +87,7 @@ def apply(conn) -> int:
                 cur.execute(sql)
                 cur.execute('INSERT INTO schema_migration (version, sha256, applied_at, applied_by) '
                             'VALUES (%s,%s,%s,%s)',
-                            [version, sha, datetime.now(timezone.utc), os.environ.get('MAIL_SEND_ENV', 'unknown')])
+                            [version, sha, datetime.now(UTC), os.environ.get('MAIL_SEND_ENV', 'unknown')])
             conn.commit()
             print(f'applied  {version}')
         if not pending:
@@ -105,6 +106,7 @@ def main(argv=None) -> int:
         return 2
     import psycopg2
     import psycopg2.extras
+
     from .store import dsn
     conn = psycopg2.connect(dsn(), cursor_factory=psycopg2.extras.RealDictCursor)
     try:

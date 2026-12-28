@@ -17,7 +17,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
-from mailsend import rules                                               # noqa: E402
+from mailsend import rules
 
 S, S2, R = 's@t.example', 's2@t.example', 'r@t.example'
 A, B, C, D = 'a@x.example', 'b@x.example', 'c@x.example', 'd@x.example'
@@ -147,9 +147,9 @@ refused('20b', 'an address with a name', lambda: run('dev', to=[f'Ann <{A}>']), 
 refused(21, 'no acting_user key', lambda: run('dev', acting_user=...), 422, 'acting_user')
 check(21, 'acting_user null passes', rules.ask_from(body()).acting_user, None)
 for h in ({'Bcc': B}, {'CC': B}):
-    refused('31d', f'{h} in headers', lambda h=h: run('dev', headers=h), 422, list(h)[0])
+    refused('31d', f'{h} in headers', lambda h=h: run('dev', headers=h), 422, next(iter(h)))
 for h in ({'Subject': 'x'}, {'Content-Type': 'x'}, {'Return-Path': 'x'}):
-    refused('31e', f'{h} in headers', lambda h=h: run('dev', headers=h), 422, list(h)[0])
+    refused('31e', f'{h} in headers', lambda h=h: run('dev', headers=h), 422, next(iter(h)))
 for h in ({'X-A': 'a\r\nb'}, {'Bad Name': 'a'}, {'X-A': 'café'}, {'X-A': 'x' * 1000}):
     refused('31f', f'{str(h)[:40]} in headers', lambda h=h: run('dev', headers=h), 422, 'headers')
 for h in ({'Bcc\n': B}, {'X-A\n': 'x'}):       # `$` in a pattern also matches before a last line break
@@ -254,7 +254,7 @@ def parts(raw: bytes):
     """Top-level content type, then each part's content type, in order — read by hand."""
     text = raw.decode()
     top_head, _, rest = text.partition('\r\n\r\n')
-    top = [l for l in top_head.split('\r\n') if l.lower().startswith('content-type:')][0]
+    top = next(l for l in top_head.split('\r\n') if l.lower().startswith('content-type:'))
     return top, [l for l in rest.split('\r\n') if l.lower().startswith('content-type:')], text
 
 

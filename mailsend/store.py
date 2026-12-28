@@ -9,7 +9,6 @@ import hashlib
 import json
 import os
 from contextlib import contextmanager
-from typing import Optional
 
 from . import rules
 
@@ -50,7 +49,7 @@ def inboxes(cur, tenant: str) -> list:
     return cur.fetchall()
 
 
-def receives_at(cur, tenant: str) -> Optional[str]:
+def receives_at(cur, tenant: str) -> str | None:
     """The tenant's one address for mail off production, or None."""
     cur.execute('SELECT receives_at FROM tenant WHERE tenant = %s AND NOT is_deleted', [tenant])
     r = cur.fetchone()
@@ -68,9 +67,9 @@ def asked(msg: rules.Message) -> dict:
     return out
 
 
-def record(cur, application: str, ask: rules.Ask, env: Optional[str], status: str,
-           error: Optional[str] = None, inbox: Optional[rules.Inbox] = None,
-           eff: Optional[rules.Effective] = None, raw: Optional[bytes] = None) -> int:
+def record(cur, application: str, ask: rules.Ask, env: str | None, status: str,
+           error: str | None = None, inbox: rules.Inbox | None = None,
+           eff: rules.Effective | None = None, raw: bytes | None = None) -> int:
     """One row of `send`. No body and no bytes: names, sizes and sha256s. The From
     is the one asked whenever the inbox was not found — every recorded row has one."""
     msg = ask.message
@@ -92,7 +91,7 @@ def record(cur, application: str, ask: rules.Ask, env: Optional[str], status: st
     return cur.fetchone()['id']
 
 
-def settle(cur, row_id: int, status: str, gmail_id: Optional[str] = None, error: Optional[str] = None,
-           queue_id: Optional[str] = None) -> None:
+def settle(cur, row_id: int, status: str, gmail_id: str | None = None, error: str | None = None,
+           queue_id: str | None = None) -> None:
     cur.execute('UPDATE send SET status = %s, gmail_id = %s, queue_id = %s, error = %s WHERE id = %s',
                 [status, gmail_id, queue_id, error, row_id])

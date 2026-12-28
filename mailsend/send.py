@@ -16,7 +16,7 @@ import ssl
 import urllib.error
 import urllib.parse
 import urllib.request
-from typing import Mapping, Optional
+from collections.abc import Mapping
 
 from . import rules, store
 
@@ -91,7 +91,7 @@ def smtp_send(cred: rules.Credential, send_as: str, raw: bytes, recipients) -> s
         raise rules.MailOutRefused(f'the mail-out door was not reached: {e}') from None
 
 
-def send(application: str, ask: rules.Ask, env: str, environ: Optional[Mapping[str, str]] = None,
+def send(application: str, ask: rules.Ask, env: str, environ: Mapping[str, str] | None = None,
          deliver=None) -> dict:
     """Send one message for `ask.tenant`, as `application`, and record that it was asked.
 
