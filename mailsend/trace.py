@@ -133,10 +133,10 @@ def install(app: Any) -> None:
     root = logging.getLogger()
     if not root.handlers:
         # With no handler the root's lines go out bare, or through one added later that nobody wrapped.
-        handler = logging.StreamHandler()
-        handler.setFormatter(logging.Formatter('%(asctime)s %(levelname)s %(name)s: %(message)s',
-                                               '%Y-%m-%d %H:%M:%S'))
-        root.addHandler(handler)
+        first = logging.StreamHandler()
+        first.setFormatter(logging.Formatter('%(asctime)s %(levelname)s %(name)s: %(message)s',
+                                             '%Y-%m-%d %H:%M:%S'))
+        root.addHandler(first)
     for name in (None, 'uvicorn', 'uvicorn.error', 'uvicorn.access'):
         for handler in logging.getLogger(name).handlers:
             if not isinstance(handler.formatter, _Prefixed):
