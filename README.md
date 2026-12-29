@@ -171,11 +171,16 @@ The body is a JSON object; a field the service does not know is refused by name 
 | `attachments` | a list of `{filename, content_type, data}`, `data` in base64 |
 | `inline` | a list of `{content_id, content_type, data}`, for `cid:` images in the HTML |
 
+A header, `Idempotency-Key`, names the letter: 16 to 100 letters, digits, dots and hyphens, made by the caller once
+for each letter and sent again with every retry. **A letter with a key goes at most once.** Asked again with the same body, the
+answer is the first one with `repeated: true`, or 409 if nobody knows yet whether that letter went. With another body it is 422. A
+letter that was refused or certainly failed frees its key, so the same key tries again. Without the header every request sends.
+
 Limits: the request body at most 26 MB; attachments and inline parts together at most 18 MB decoded
 (Google's documented limit is 25 MB encoded).
 
-A send is recorded `sending` before the mail is handed over and settled `sent` or `failed` after, so a
-crash leaves a row saying a send was attempted, never a mail with no row. A refusal from the grant
+A send is recorded `sending` before the mail is handed over and settled after: `sent`, `failed` (nothing left) or
+`unsure` (the letter was handed over and no answer came). A crash leaves `sending`, never a mail with no row. A refusal from the grant
 check on is recorded `refused`. The answer is `{id, gmail_id, message_id, sent_to, environment}`.
 
 | status | meaning |
@@ -183,33 +188,39 @@ check on is recorded `refused`. The answer is `{id, gmail_id, message_id, sent_t
 | 403 | no verified identity, another environment's identity, or no grant for this tenant |
 | 411, 413 | no Content-Length, or a body over the limit |
 | 422 | a field is missing, malformed or unknown, or `from` is not the tenant's inbox |
-| 502 | Google or the SMTP server refused the hand-over (the record says why) |
-| 500 | the store failed mid-send, or Google answered without a token; the row may be left `sending` |
+| 409 | the key holds a letter whose end is not known: `sent` is null, and `id`, `message_id` and `status` say where to look. `sending` may be asked again; `unsure` needs a person |
+| 502 | Google or the SMTP server refused the hand-over (the record says why); or, with `sent` null, the letter may have gone |
+| 500 | the store failed; the row may be left `sending`, and the letter may have gone |
 | 503 | a setting is missing: `MAIL_SEND_ENV`, `MAIL_SEND_DSN`, an inbox's credentials, or (outside production) the tenant's `receives_at` row |
 
 ## Tests
 
 - `tests/conformance.py`: the rules, check by check, against the pure functions (no database, no
   network). The checks carry this file's own labels: a number, `body`, or `C1`–`C4` for who may call.
+- `tests/doors.py`: who may use each door, asked before the body is read (`mailsend/doors.py` is the table).
 - `tests/smtp-drill.py`: the `smtp` hand-over against a local stand-in server with certificates made
-  for the run; it grades what the server was handed.
+  for the run; it grades what the server was handed, and what each way of failing is called.
+- `tests/once.py`: a letter with a key goes once, against a PostgreSQL of its own; it needs the server's programs and an
+  account that is not root.
 - `tests/e2e.py`: the Compose demo end to end, through the proxy to the catcher.
 
-The first two run anywhere the requirements are installed:
+All but the last two run anywhere the requirements are installed:
 
     python tests/conformance.py
+    python tests/doors.py
     python tests/smtp-drill.py
+    python tests/once.py
 
-The third reads `E2E_URL`, `E2E_CERTS` and `E2E_CAUGHT`, which the Compose file sets. No CI
+The last reads `E2E_URL`, `E2E_CERTS` and `E2E_CAUGHT`, which the Compose file sets. No CI
 configuration ships; run them in yours.
 
 ## Known limitations
 
 - `requirements.txt` and the images are not pinned to exact versions.
 - The image runs as root and is not hardened.
-- No rate or volume limit, and no idempotency key: a failure after a delivered hand-over can leave the
-  row `sending` and answer 500, and a caller that retries sends twice. Retrying is the caller's
-  decision.
+- No rate or volume limit.
+- A letter whose end nobody saw holds its key for good: only a person can say whether it went. To send it all the same is to
+  use a new key.
 - A refusal from the grant check on writes a row for whatever tenant key the caller named, so a
   certified caller can grow the `send` table; nothing prunes it, and it keeps every recipient, subject
   and `acting_user` for good.

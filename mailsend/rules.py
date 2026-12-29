@@ -87,6 +87,7 @@ SMTP_FILES = ('_CERT', '_KEY', '_CA')
 
 _ADDRESS = re.compile(r'^[^@\s<>,;"]+@[^@\s<>,;"]+\.[^@\s<>,;"]+$')
 _TENANT = re.compile(r'^[a-z0-9][a-z0-9-]{0,62}$')
+_KEY = re.compile(r'[A-Za-z0-9.-]{16,100}')
 _PURPOSE = re.compile(r'^[A-Za-z0-9_.-]{1,80}$')
 _HEADER_NAME = re.compile(r'^[A-Za-z0-9-]+$')
 _PRINTABLE = re.compile(r'^[\x20-\x7e\t]*$')
@@ -104,7 +105,22 @@ class Refused(Exception):
 
 
 class Undelivered(Exception):
-    """The way out did not take the message: 502, in its own words, the last refusal there is."""
+    """The way out did not take the message, and it is certain that nothing left: 502, in its own words."""
+
+
+class Unsure(Exception):
+    """The letter was handed over, or half of it, and nobody saw how that ended: it may have gone. Never `failed`."""
+    def __init__(self, words: str, row_id: int | None = None, message_id: str | None = None):
+        super().__init__(words)
+        self.row_id, self.message_id = row_id, message_id
+
+
+class Held(Exception):
+    """The key asked with holds a letter that may have gone: `status` is its row's, `sending` or `unsure`."""
+    def __init__(self, row_id: int, message_id: str | None, status: str):
+        super().__init__(f'this key holds a letter that is being sent (record {row_id}); ask again, and if that does not change, look for its Message-ID' if status == 'sending' else
+                         f'this key holds a letter that may have gone (record {row_id}); look for its Message-ID before sending it anew')
+        self.row_id, self.message_id, self.status = row_id, message_id, status
 
 
 class GoogleRefused(Undelivered):
@@ -151,6 +167,8 @@ class Ask:
     tenant: str
     acting_user: str | None
     message: Message
+    key: str | None = None              # the caller's name for this letter, and the sha256 of the body it came with
+    sha256: str | None = None
 
 
 @dataclass
@@ -428,6 +446,15 @@ def text_to_html(text: str) -> str:
     if run:
         paras.append(run)
     return ''.join('<p>' + '<br>'.join(p) + '</p>' for p in paras)
+
+
+def key_from(header: str | None) -> str | None:
+    """The header Idempotency-Key, or None when the caller sent none."""
+    if header is None:
+        return None
+    if not _KEY.fullmatch(header):
+        raise Refused(422, 'Idempotency-Key: 16 to 100 letters, digits, dots and hyphens')
+    return header
 
 
 def ask_from(body) -> Ask:

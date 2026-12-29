@@ -10,6 +10,10 @@ import json
 import os
 from contextlib import contextmanager
 
+import psycopg2
+import psycopg2.errors
+import psycopg2.extras
+
 from . import rules
 
 
@@ -23,8 +27,6 @@ def dsn(environ=None) -> str:
 @contextmanager
 def connect(environ=None):
     """One connection, one transaction: committed on a clean exit, rolled back on any other."""
-    import psycopg2
-    import psycopg2.extras
     conn = psycopg2.connect(dsn(environ), cursor_factory=psycopg2.extras.RealDictCursor)
     try:
         yield conn
@@ -67,6 +69,18 @@ def asked(msg: rules.Message) -> dict:
     return out
 
 
+class Taken(Exception):
+    """Another send holds this key: it was asked in the same moment."""
+
+
+def by_key(cur, application: str, tenant: str, key: str) -> dict | None:
+    """The letter this key holds: sent, being sent, or of unknown end. A refused or failed one holds no key."""
+    cur.execute("""SELECT id, status, ask_sha256, gmail_id, message_id, sent_to, environment FROM send
+                   WHERE application = %s AND tenant = %s AND idempotency_key = %s
+                     AND status IN ('sending', 'sent', 'unsure')""", [application, tenant, key])
+    return cur.fetchone()
+
+
 def record(cur, application: str, ask: rules.Ask, env: str | None, status: str,
            error: str | None = None, inbox: rules.Inbox | None = None,
            eff: rules.Effective | None = None, raw: bytes | None = None) -> int:
@@ -77,17 +91,25 @@ def record(cur, application: str, ask: rules.Ask, env: str | None, status: str,
               'sha256': hashlib.sha256(a.data).hexdigest()} for a in (msg.attachments or [])]
     parts += [{'content_id': p.content_id, 'content_type': p.content_type, 'bytes': len(p.data),
                'sha256': hashlib.sha256(p.data).hexdigest()} for p in (msg.inline or [])]
-    cur.execute(
+    sql = (
         """INSERT INTO send (application, tenant, acting_user, purpose, environment, from_address,
                              from_name, asked_to, sent_to, subject, reply_to, message_id, parts,
-                             message_sha256, status, error)
-           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id""",
+                             message_sha256, status, error, idempotency_key, ask_sha256)
+           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id""")
+    values = (
         [application, ask.tenant, ask.acting_user, str(msg.purpose)[:80], env,
          inbox.address if inbox else msg.from_address, msg.from_name,
          json.dumps(asked(msg)), json.dumps(eff.recipients if eff else []),
          eff.subject if eff else str(msg.subject or '')[:998],
          eff.reply_to if eff else msg.reply_to, eff.message_id if eff else msg.message_id,
-         json.dumps(parts), hashlib.sha256(raw).hexdigest() if raw else None, status, error])
+         json.dumps(parts), hashlib.sha256(raw).hexdigest() if raw else None, status, error,
+         ask.key, ask.sha256 if ask.key else None])
+    try:
+        cur.execute(sql, values)
+    except psycopg2.errors.UniqueViolation as x:
+        if x.diag.constraint_name != 'send_key_one':
+            raise
+        raise Taken() from None
     return cur.fetchone()['id']
 
 

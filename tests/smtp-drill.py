@@ -11,12 +11,14 @@ it runs anywhere the requirements are installed, beside conformance.py:
 It grades what the stand-in was HANDED, not what the code says it sent.
 """
 import datetime
+import io
 import os
 import socket
 import ssl
 import sys
 import tempfile
 import threading
+import urllib.error
 from contextlib import contextmanager
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
@@ -99,7 +101,9 @@ class StandIn:
     """One connection's worth of SMTP. `seen` is what it was handed, in order."""
 
     def __init__(self, starttls=True, refuse_mail=False, refuse_rcpt=(), data_code=250,
-                 cert=SRV_CERT, key=SRV_KEY):
+                 cert=SRV_CERT, key=SRV_KEY, before=None, after=None, bye='221 bye'):
+        # before: said to DATA in place of 354; after: said to the letter; bye: said to QUIT. '' drops the line there.
+        self.before, self.after, self.bye = before, after, bye
         self.starttls, self.refuse_mail, self.refuse_rcpt, self.data_code = starttls, refuse_mail, set(refuse_rcpt), data_code
         self.ctx = ssl.create_default_context(ssl.Purpose.CLIENT_AUTH, cafile=CA)
         self.ctx.verify_mode = ssl.CERT_REQUIRED
@@ -152,6 +156,10 @@ class StandIn:
                     addr = cmd.split(':', 1)[1].strip().strip('<>')
                     self.rcpt.append(addr)
                     say('554 5.7.1 recipient refused by the stand-in' if addr in self.refuse_rcpt else '250 2.1.5 ok')
+                elif verb == 'DATA' and self.before is not None:
+                    if not self.before:
+                        return
+                    say(self.before)
                 elif verb == 'DATA':
                     say('354 end with .')
                     buf = b''
@@ -161,12 +169,18 @@ class StandIn:
                             break
                         buf += l[1:] if l.startswith(b'..') else l
                     self.data = buf
+                    if self.after == '':
+                        return
+                    if self.after:
+                        say(self.after)
+                        continue
                     say('250 2.0.0 Ok: queued as DRILL123' if self.data_code == 250 else
                         f'{self.data_code} 4.7.1 tempfail from the stand-in')
                 elif verb == 'RSET':
                     say('250 2.0.0 ok')
                 elif verb == 'QUIT':
-                    say('221 bye')
+                    if self.bye:
+                        say(self.bye)
                     return
                 else:
                     say('502 5.5.2 not offered')
@@ -238,6 +252,8 @@ def run(stand, env='production', a=None, environ=None):
         return None, (x.status, x.detail)
     except rules.MailOutRefused as x:
         return None, (502, str(x))
+    except rules.Unsure as x:
+        return None, ('unsure', x.row_id == ROWS[-1]['id'])
 
 
 print('smtp inbox against a local stand-in')
@@ -308,6 +324,60 @@ out, err = run(s)
 check(47, 'DATA answered 451: 502 in its words, `failed`, one attempt',
       (err and err[0], err and '451' in err[1], ROWS[-1]['status'], s.connections, s.seen.count('TLS DATA')),
       (502, True, 'failed', 1, 1))
+
+# What became of the letter: `sent` once the door took it, `failed` only where it certainly did not, else `unsure`.
+for what, how, want in (
+        ('the door takes it and answers 421 to QUIT', {'bye': '421 closing'}, 'sent'),
+        ('... or no sense to QUIT', {'bye': 'what?'}, 'sent'),
+        ('... or drops the line at QUIT', {'bye': ''}, 'sent'),
+        ('the line drops after the letter, with no answer', {'after': ''}, 'unsure'),
+        ('no sense is answered to the letter', {'after': 'what?'}, 'unsure'),
+        ('a line without end is answered to the letter', {'after': '250 ' + 'x' * 9000}, 'unsure'),
+        ('550 is answered to the letter', {'after': '550 no'}, 'failed'),
+        ('the line drops at DATA, before the letter', {'before': ''}, 'failed'),
+        ('DATA is refused', {'before': '503 not now'}, 'failed')):
+    s = StandIn(**how)
+    out, err = run(s)
+    check(49, what, (ROWS[-1]['status'], bool(out), err and err[0]),
+          {'sent': ('sent', True, None), 'failed': ('failed', False, 502), 'unsure': ('unsure', False, 'unsure')}[want])
+
+
+def google(token, letter):
+    """gmail_send() with Google's two answers put in: a value to return, or an exception to raise."""
+    def urlopen(req, timeout):
+        said = letter if 'messages/send' in req.full_url else token
+        if isinstance(said, Exception):
+            raise said
+        return io.BytesIO(said)
+    real, send.urllib.request.urlopen = send.urllib.request.urlopen, urlopen
+    try:
+        return send.gmail_send(rules.Credential('gmail', {'client_id': 'x', 'client_secret': 'x', 'refresh_token': 'x'}), 'a@x.example', b'raw')
+    except rules.Undelivered:
+        return 'failed'
+    except (rules.Unsure, OSError, ValueError):
+        return 'unsure'
+    finally:
+        send.urllib.request.urlopen = real
+
+
+def http(code):
+    return urllib.error.HTTPError('https://google', code, 'x', {}, io.BytesIO(b'{"error": {"message": "x"}}'))
+
+
+OK = b'{"access_token": "x"}'
+for what, token, letter, want in (
+        ('Google takes it', OK, b'{"id": "g1"}', 'g1'),
+        ('Google refuses it with 400', OK, http(400), 'failed'),
+        ('Google answers 503 to it', OK, http(503), 'unsure'),
+        ('Google drops the line', OK, ConnectionResetError('reset'), 'unsure'),
+        ('Google gives no answer in time', OK, TimeoutError('timed out'), 'unsure'),
+        ('Google answers what is not JSON', OK, b'<html>', 'unsure'),
+        ('Google is not reached', OK, urllib.error.URLError(ConnectionRefusedError()), 'failed'),
+        ('the token call gives no answer in time', TimeoutError('timed out'), b'{"id": "g1"}', 'failed'),
+        ('... or drops the line', ConnectionResetError('reset'), b'{"id": "g1"}', 'failed'),
+        ('... or answers 503', http(503), b'{"id": "g1"}', 'failed'),
+        ('... or holds no token', b'{}', b'{"id": "g1"}', 'failed')):
+    check(50, what, google(token, letter), want)
 
 TENANTS.pop('acme')
 s = StandIn()

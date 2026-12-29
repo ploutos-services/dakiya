@@ -91,6 +91,16 @@ if len(got) > before:
     check('it came from the inbox asked for', (m.get('From') or {}).get('Address'), 'billing@acme.example')
     check('its subject says it is not production', (m.get('Subject') or '').startswith('[dev]'), True)
 
+print('a letter with a key goes once')
+before = len(caught())
+KEY = {'Idempotency-Key': f'e2e-{time.time_ns()}'}
+status, first = call('POST', '/v1/send', ASK, 'demo@dev', KEY)
+status2, second = call('POST', '/v1/send', ASK, 'demo@dev', KEY)
+check('asked twice: 200 and 200, the second says it is a repeat', (status, status2, first.get('repeated'), second.get('repeated')), (200, 200, None, True))
+check('... of the same letter', second.get('id'), first.get('id'))
+time.sleep(2)
+check('the catcher received one', len(caught()) - before, 1)
+
 print()
 if fail:
     sys.exit(f'mail-send end to end: {fail} check(s) failed')
