@@ -3,8 +3,8 @@
 #
 #   docker compose run --build --rm tests     then   docker compose down -v
 #
-# starts everything the tests depend on, runs the rule tests, the SMTP hand-over test and the
-# end-to-end test (tests/e2e.py) against it, and exits with their result. Every mail the demo sends
+# starts everything the tests depend on, runs the rule tests, the migration test, the SMTP hand-over
+# test and the end-to-end test (tests/e2e.py) against it, and exits with their result. Every mail the demo sends
 # is caught, never delivered: http://127.0.0.1:8025 shows them.
 name: dakiya-demo
 

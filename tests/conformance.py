@@ -2,7 +2,7 @@
 """THE MAIL SERVICE AGAINST ITS RULES — the cases one by one, each under a label of this file's
 own (a number, `body` for what is refused before anything is asked, C1–C4 for who calls).
 
-Everything is asked of the PURE functions of mailsend.rules — no database, no Google, no
+Everything is asked of the functions of mailsend.rules — no database, no Google, no
 environment of this process.
 
     S  a From inbox of the tenant    S2  a second one    R  the tenant's receives_at

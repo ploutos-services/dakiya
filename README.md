@@ -86,7 +86,7 @@ This starts PostgreSQL, applies the schema, seeds one tenant (`acme`, receiving 
 `desk@acme.example`), one `smtp` inbox (`billing@acme.example`) and one grant (application `demo` may
 send for `acme`), starts the service behind nginx with a throwaway CA, and an SMTP catcher
 ([Mailpit](https://mailpit.axllent.org/)) in place of the outside world. Then it runs the rule tests,
-the SMTP hand-over test and an end-to-end test, and exits with their result. Every mail is caught,
+the migration test, the SMTP hand-over test and an end-to-end test, and exits with their result. Every mail is caught,
 never delivered; while the demo runs, `http://127.0.0.1:8025` shows them.
 
 To send one yourself, start it (`docker compose up -d`), copy the demo certificates out of their volume
@@ -119,8 +119,10 @@ Python 3.12 and PostgreSQL. From this directory:
 
 `run.sh` starts uvicorn on the socket (or on `MAIL_SEND_PORT`) and refuses to start with neither, with
 both, or with a port in production; start the service with it, not with uvicorn directly, which skips
-those checks. `MAIL_SEND_PYTHON` names the interpreter it runs (default `python3`). Every setting, with the demo's values, is in `.env.example`; outside Compose, export them in the
-service's environment (a systemd `EnvironmentFile=` takes that file's format). The `Dockerfile` builds
+those checks. `MAIL_SEND_PYTHON` names the interpreter it runs (default `python3`), and `OTEL_RESOURCE_ATTRIBUTES`
+the region and host its log lines carry (`mailsend/trace.py`). Every other setting, with the demo's values, is in
+`.env.example`; outside Compose, export them in the service's environment (a systemd `EnvironmentFile=` takes that
+file's format). The `Dockerfile` builds
 the same thing as an image.
 
 ## Operating it
@@ -195,9 +197,10 @@ check on is recorded `refused`. The answer is `{id, gmail_id, message_id, sent_t
 
 ## Tests
 
-- `tests/conformance.py`: the rules, check by check, against the pure functions (no database, no
+- `tests/conformance.py`: the rules, check by check, asked of `mailsend/rules.py` (no database, no
   network). The checks carry this file's own labels: a number, `body`, or `C1`–`C4` for who may call.
 - `tests/doors.py`: who may use each door, asked before the body is read (`mailsend/doors.py` is the table).
+- `tests/migrations.py`: which folder of migrations a store takes (no database).
 - `tests/smtp-drill.py`: the `smtp` hand-over against a local stand-in server with certificates made
   for the run; it grades what the server was handed, and what each way of failing is called.
 - `tests/once.py`: a letter with a key goes once, against a PostgreSQL of its own; it needs the server's programs and an
@@ -208,6 +211,7 @@ All but the last two run anywhere the requirements are installed:
 
     python tests/conformance.py
     python tests/doors.py
+    python tests/migrations.py
     python tests/smtp-drill.py
     python tests/once.py
 

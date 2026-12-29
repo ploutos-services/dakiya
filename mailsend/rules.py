@@ -1,5 +1,5 @@
-"""THE RULES OF A SEND — pure functions over values handed in, no database, no Google, no
-environment of their own.
+"""THE RULES OF A SEND: functions over values handed in, the settings too, with no database and no Google. Of
+their own they read only the files an `smtp` inbox names, the clock, and a random Message-ID.
 
 What this module enforces:
 
@@ -9,8 +9,7 @@ What this module enforces:
     acted for only under a grant (`authorise`).
   * A SENDING SERVICE, NOT A COMPOSE SERVICE: every field SMTP supports is taken from the
     caller, none is forced on it, and what it does not give is filled — Reply-To, Date and
-    Message-ID. Content is never invented
-    and never interpreted: an empty subject or body goes as given. `from` is one of
+    Message-ID. In production the subject and the HTML go as given, an empty one too. `from` is one of
     the tenant's inboxes; there is no default sender.
   * PRODUCTION IS UNRESTRICTED, Cc, Bcc and every header included. OFF PRODUCTION NO
     MAIL LEAVES: To and Reply-To become the tenant's `receives_at`, Cc
@@ -48,8 +47,8 @@ FIELDS = ('tenant', 'from', 'from_name', 'acting_user', 'purpose', 'to', 'cc', '
 HEADER_FIELDS = (('reply_to', 'Reply-To'), ('date', 'Date'), ('message_id', 'Message-ID'),
                  ('in_reply_to', 'In-Reply-To'), ('references', 'References'))
 
-# A `headers` name that has its own field or that the door builds. Refused, so no
-# header is given twice.
+# A `headers` name that has its own field or that the door builds. Refused, so none of these
+# is given twice.
 OWN_HEADERS = frozenset({'from', 'to', 'cc', 'bcc', 'subject', 'reply-to', 'date', 'message-id',
                          'in-reply-to', 'references', 'mime-version', 'content-type',
                          'content-transfer-encoding', 'return-path'})
@@ -183,7 +182,7 @@ class Inbox:
 @dataclass
 class Credential:
     """The placed values for an inbox's prefix. `workspace`: client_email and a PEM; `gmail`:
-    client_id, client_secret, refresh_token."""
+    client_id, client_secret, refresh_token; `smtp`: address, and the paths cert, key and ca."""
     kind: str
     values: dict
 
@@ -242,7 +241,7 @@ def caller(header: str | None, own_environment: str | None, name: str = IDENTITY
 
 
 def authorise(application: str, tenant: str, verb: str, grants: Iterable[tuple]) -> None:
-    """THE ONE PERMISSION HOOK. Every request passes here with its verb; a verb the
+    """What an application may do for a tenant, asked by send.send(). A verb the
     door does not offer is refused whatever the rows say, and an application acts for a tenant
     only where a grant row says (application, tenant, verb)."""
     if verb not in VERBS:
@@ -318,8 +317,8 @@ def effective(env: str, inbox: Inbox, msg: Message, receives: str | None = None,
     is filled: Reply-To the From inbox, Date the clock (`now`), Message-ID minted (`mint`, a
     test's). In production nothing else is touched. Anywhere else To
     and Reply-To become `receives`, Cc, Bcc and every header naming a recipient go, the subject
-    starts `[<environment>]: ` and the HTML opens with the paragraph — directly inside <body>,
-    or first when there is none."""
+    starts `[<environment>]: ` and the paragraph goes after the first text that reads
+    `<body…>`, wherever that stands, or first when there is none."""
     to = [a.strip() for a in msg.to]
     cc = [a.strip() for a in msg.cc]
     bcc = [a.strip() for a in msg.bcc]
@@ -605,7 +604,7 @@ def _b64_lines(data: bytes) -> list:
 
 def build_raw(inbox: Inbox, eff: Effective, msg: Message, stamp: str | None = None) -> bytes:
     """The whole message, as bytes. The door's own headers first, then the caller's `headers`
-    as given. The HTML is one text/html part; with inline parts,
+    as given, then the Content- headers. The HTML is one text/html part; with inline parts,
     multipart/related round it, each part base64 with its Content-ID; with
     attachments, multipart/mixed round the body, each attachment base64 with its own type and
     filename. From carries the inbox row's spelling. Bcc is written for
